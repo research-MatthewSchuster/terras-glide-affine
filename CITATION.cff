@@ -10,9 +10,7 @@ authors:
     orcid: "https://orcid.org/0009-0001-2452-1447"
 date-released: "2026-12-06"
 version: "1.0.0"
-license:
-  - CC-BY-4.0
-  - MIT
+license: CC-BY-4.0
 repository-code: "https://github.com/research-MatthewSchuster/terras-glide-affine"
 keywords:
   - "Collatz Conjecture"
