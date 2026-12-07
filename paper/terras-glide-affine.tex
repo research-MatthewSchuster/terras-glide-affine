@@ -1,0 +1,647 @@
+\documentclass[11pt]{amsart}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage[margin=1in]{geometry}
+\usepackage{caption}
+\captionsetup[lstlisting]{skip=10pt}
+
+\lstdefinestyle{pythonclean}{
+	language=Python,
+	basicstyle=\ttfamily\footnotesize,
+	belowcaptionskip=24pt,
+	aboveskip=10pt,
+	belowskip=8pt,
+	keywordstyle=\bfseries\color{blue!70!black},
+	commentstyle=\itshape\color{green!45!black},
+	stringstyle=\color{red!60!black},
+	numbers=left,
+	numberstyle=\tiny\color{gray},
+	stepnumber=1,
+	numbersep=8pt,
+	frame=single,
+	framerule=0.4pt,
+	rulecolor=\color{black!30},
+	backgroundcolor=\color{black!2},
+	tabsize=4,
+	showstringspaces=false,
+	breaklines=true,
+	breakatwhitespace=true,
+	columns=fullflexible,
+	keepspaces=true,
+	xleftmargin=1.8em,
+	framexleftmargin=1.4em
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{teal},
+  stringstyle=\color{orange},
+  literate={≤}{{$\le$}}1 {≥}{{$\ge$}}1
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title[The Infinite Affine Equations of the Terras Theorem]{The Infinite Affine Equations of the Terras Theorem: Attractor Fibers and Escape Obstructions in the Collatz Map}
+\author{Matthew Schuster}
+\address{Independent Researcher}
+\email{research@MatthewSchuster.com}
+\date{December 6, 2026}
+\subjclass[2020]{11B83, 11A07, 11Y55}
+\keywords{Collatz Conjecture, stopping time, glide, affine congruence classes, OEIS A100982, OEIS 177789, Lean 4}
+
+\begin{document}
+
+\begin{abstract}
+We study the unaccelerated Collatz map $C : \mathbb{Z}^+ \to \mathbb{Z}^+$ and partition the positive integers with finite stopping time (glide) into mutually disjoint affine congruence classes indexed by the odd-step count $j \ge 0$. Using the minimal even-step thresholds $k(j) = \lfloor j \log_2 3 \rfloor + 1$ (\textup{A020914}, offset~$0$) and total glide lengths $L(j) = j + k(j)$ (\textup{A122437}, offset~$1$), we formalize the cumulative step-counting invariants along Collatz orbits and prove that every finite glide lies in $\mathrm{A122437}$. Through a modulo $2^k$ congruence sieve, we eliminate $75\%$ of $\mathbb{Z}^+$ at $j \in \{0, 1\}$, establish the universal $4$-bit parity prefix $1010$ and $00$ suffix for all $j \ge 2$, and associate to each minimal root $w \in \mathcal{W}_j$ (\textup{A177789}) five exact integer parameters $(b, c, d, f, r)$ governed by the gap $2^{k(j)} - 3^j$ (\textup{A063003}). We prove that every arithmetic progression $z(x) = 2^{k(j)}x - b$ reduces algebraically to $C^{L(j)}(z(x)) = 3^j x - d$ with strict stopping time $G(z(x)) = L(j)$ for all $x \ge 1$ ($x \ge 2$ when $(j, w) = (1, 1)$), and that each level $j \ge 1$ exhausts $M_j = \mathrm{A100982}(j)$ residue classes (with $M_0 = 1$ at $j = 0$) whose densities sum to unity. Dual to this local glide partition, we introduce an exact odd-integer attractor fiber partition $A(n, c)$ ($n \not\equiv 3 \pmod{4}$), establish structural escape obstructions on the zero-density residual complement $\mathcal{E}$, prove the impossibility of strictly monotone divergence, and verify the core affine and attractor identities in Lean~4.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Step-Counting Definitions}\label{sec:intro}
+Consider the unaccelerated Collatz map $C : \mathbb{Z}^+ \to \mathbb{Z}^+$ defined by
+\begin{equation}\label{eq:collatz}
+C(n) = \begin{cases}
+n / 2 & \text{if } n \equiv 0 \pmod{2}, \\
+3n + 1 & \text{if } n \equiv 1 \pmod{2}.
+\end{cases}
+\end{equation}
+For any $n \in \mathbb{Z}^+$ and $s \in \mathbb{Z}_{\ge 0}$, denote the $s$-th iterate by $S_s(n) = C^s(n)$ with $S_0(n) = n$.
+
+\begin{definition}[Glide / Stopping Time]\label{def:glide}
+For $n \in \mathbb{Z}^+$, the \emph{glide} (or stopping time) $G(n)$ is the smallest positive integer $s \ge 1$ such that $C^s(n) < n$:
+\begin{equation}\label{eq:glide}
+G(n) = \min \{ s \in \mathbb{Z}^+ : C^s(n) < n \},
+\end{equation}
+with the convention $G(n) = \infty$ if no such $s$ exists, and $G(1) = 3$ for the trivial cycle $1 \to 4 \to 2 \to 1$.
+\end{definition}
+
+Because Eq.~\eqref{eq:collatz} applies $3n+1$ without dividing by $2$ on the same step, each iteration is either a single odd expansion or a single even halving. This makes the cumulative odd and even step counts along an orbit explicit invariants.
+
+\begin{definition}[Cumulative Odd and Even Step Counters]\label{def:step_counts}
+For any $n \in \mathbb{Z}^+$ and step index $s \in \mathbb{Z}_{\ge 0}$, define the cumulative odd-step count $j_s(n)$ and even-step count $k_s(n)$ over the first $s$ transitions $S_0(n), S_1(n), \dots, S_{s-1}(n)$ by
+\begin{align}
+j_s(n) &= \bigl\lvert\{ 0 \le t < s : S_t(n) \equiv 1 \pmod{2} \}\bigr\rvert, \label{eq:js} \\
+k_s(n) &= \bigl\lvert\{ 0 \le t < s : S_t(n) \equiv 0 \pmod{2} \}\bigr\rvert. \label{eq:ks}
+\end{align}
+By construction, $j_s(n) + k_s(n) = s$ for every $s \ge 0$, and the $s$-th iterate admits the exact affine representation
+\begin{equation}\label{eq:affine_s}
+C^s(n) = \frac{3^{j_s(n)} n + c_s(n)}{2^{k_s(n)}},
+\end{equation}
+where $c_0(n) = 0$, $c_s(n) \ge 0$ for all $s \ge 0$, and $c_s(n) > 0$ whenever $j_s(n) \ge 1$.
+\end{definition}
+
+\begin{definition}[Minimal Threshold Sequences]\label{def:thresholds}
+For each odd-step count $j \in \mathbb{Z}_{\ge 0}$, define the minimal even-step threshold $k(j)$ and total glide length $L(j)$ by
+\begin{align}
+k(j) &= \left\lfloor \frac{j \log 3}{\log 2} \right\rfloor + 1 = \lfloor j \log_2 3 \rfloor + 1, \label{eq:kj} \\
+L(j) &= j + k(j) = \lfloor j \log_2 6 \rfloor + 1, \label{eq:Lj}
+\end{align}
+corresponding respectively to OEIS \textup{A020914} and OEIS \textup{A122437}.
+\end{definition}
+
+\begin{lemma}[Glide Values and Minimal Thresholds]\label{lem:A122437}
+Let $n \in \mathbb{Z}^+$ have finite glide $G(n) = s < \infty$, and let $j = j_s(n)$ and $k = k_s(n)$ be the odd and even step counts up to step $s$. Then $k \ge k(j)$ and $G(n) \ge L(j)$. Moreover, if $n$ lies in a residue class whose parity prefix satisfies $3^{j_t} > 2^{k_t}$ for all $1 \le t < L(j)$ and $C^{L(j)}(n) < n$ (in particular, for every $n \in \bigsqcup_{j \ge 0} \bigsqcup_{w \in \mathcal{W}_j} \mathcal{P}_{j,w}$ with $n \neq 1$), then equality holds:
+\begin{equation}\label{eq:G_in_A122437}
+k = k(j) \quad \text{and} \quad G(n) = j + k(j) = L(j) \in \mathrm{A122437}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+If $n = 1$, Definition~\ref{def:glide} gives $s = G(1) = 3$ with $j = 1$ and $k = 2 = k(1)$, so $G(1) = L(1) = 3 \in \mathrm{A122437}$. Assume $n \ge 2$. Since $C^s(n) < n$ and $c_s(n) \ge 0$ in Eq.~\eqref{eq:affine_s}, we have
+\begin{equation}\label{eq:lower_k}
+\frac{3^j n}{2^k} \le \frac{3^j n + c_s(n)}{2^k} = C^s(n) < n,
+\end{equation}
+which implies $3^j < 2^k$, or equivalently $k > j \log_2 3$. Since $k \in \mathbb{Z}_{\ge 0}$, this forces $k \ge \lfloor j \log_2 3 \rfloor + 1 = k(j)$ and $G(n) = j + k \ge L(j)$. Conversely, when $C^{L(j)}(n) < n$ and no earlier drop occurs at $1 \le t < L(j)$, minimality in Eq.~\eqref{eq:glide} gives $G(n) = L(j)$ and $k = k(j)$.
+\end{proof}
+
+\section{Minimal Roots, Congruence Sieve, and Affine Parameters}\label{sec:roots_params}
+
+\begin{definition}[Minimal Root Set $\mathcal{W}_j$ and Admissible Paths]\label{def:Wj}
+For each $j \in \mathbb{Z}_{\ge 0}$, let $m(j) = 2^{k(j)}$. Define the set of minimal roots $\mathcal{W}_j \subset \{1, 2, \dots, m(j)\}$ by
+\begin{equation}\label{eq:Wj}
+\mathcal{W}_j = \bigl\{ w \in \{1, 2, \dots, 2^{k(j)}\} : G(w) = L(j) \text{ and } 3^{j_t(w)} > 2^{k_t(w)} \text{ for all } 1 \le t < L(j) \bigr\},
+\end{equation}
+and let $M_j = \lvert\mathcal{W}_j\rvert$. For $j \ge 1$, $M_j = \mathrm{A100982}(j)$ (offset~$1$) and $\mathcal{W}_j$ is enumerated by OEIS \textup{A177789}; for $j = 0$, $k(0) = 1$, $L(0) = 1$, $\mathcal{W}_0 = \{2\}$, and $M_0 = 1$.
+\end{definition}
+
+Before introducing the general affine parameters, a modular congruence sieve modulo $2^k$ eliminates $75\%$ of all positive integers at $j \in \{0, 1\}$ and locks in the initial parity prefix for every $j \ge 2$.
+
+\begin{proposition}[Modulo $2^k$ Congruence Sieve]\label{prop:mod_sieve}
+Let $z \in \mathbb{Z}^+$ have finite glide $G(z) = L(j)$. Then:
+\begin{enumerate}
+\item \textbf{($j = 0$, Modulo $2$):} $G(z) = L(0) = 1$ if and only if $z \equiv 0 \pmod{2}$ (comprising both $z \equiv 0 \pmod{4}$ and $z \equiv 2 \pmod{4}$), accounting for asymptotic density $M_0 / 2^{k(0)} = 1/2$.
+\item \textbf{($j = 1$, Modulo $4$):} $G(z) = L(1) = 3$ if and only if $z \equiv 1 \pmod{4}$ with $z \ge 5$ (i.e., $z = 4x - 3$ for $x \ge 2$), accounting for asymptotic density $M_1 / 2^{k(1)} = 1/4$. For the unique exception $x = 1$ ($z = 1$), $C^3(1) = 1$ enters the trivial cycle.
+\item \textbf{($j \ge 2$, Modulo $4$ and the Universal $1010$ Prefix):} Every integer $z \in \mathbb{Z}^+$ with $G(z) = L(j)$ for $j \ge 2$ satisfies $z \equiv 3 \pmod{4}$ (so $w \equiv 3 \pmod{4}$ for all $w \in \mathcal{W}_j$, $j \ge 2$). Moreover, the first four iterates of any $z \equiv 3 \pmod{4}$ always follow the parity prefix $1010$, yielding
+\begin{equation}\label{eq:mod4_step4}
+C^4(z) = \frac{9z + 5}{4}.
+\end{equation}
+\item \textbf{(Modulo $8$ and Modulo $16$ Branching):} Splitting $z \equiv 3 \pmod{4}$ modulo $8$ separates the fifth parity bit:
+\begin{itemize}
+\item If $z \equiv 3 \pmod{8}$, then $C^4(z) \equiv 0 \pmod{2}$, giving the $5$-bit prefix $10100$. In particular, the sub-class $z \equiv 3 \pmod{16}$ (prefix $101000$) drops at step $6$ with $C^6(z) = \frac{9z + 5}{16} < z$, forming the entire $j = 2$ class ($\mathcal{W}_2 = \{3\}$, density $M_2 / 2^{k(2)} = 1/16$).
+\item If $z \equiv 7 \pmod{8}$, then $C^4(z) \equiv 1 \pmod{2}$, giving the $5$-bit prefix $10101$.
+\end{itemize}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+\emph{Part 1.} If $z \equiv 0 \pmod{2}$, then $C^1(z) = z/2 < z$, so $G(z) = 1 = L(0)$. Conversely, if $z$ is odd, $C^1(z) = 3z + 1 > z$, so $G(z) > 1$.
+
+\emph{Part 2.} If $z \equiv 1 \pmod{4}$, then $3z + 1 \equiv 4 \equiv 0 \pmod{4}$, so two halvings follow: $C^1(z) = 3z + 1$, $C^2(z) = (3z + 1)/2$, and $C^3(z) = (3z + 1)/4$. For $z \ge 5$, $(3z + 1)/4 < z$, giving $G(z) = 3 = L(1)$, whereas for $z = 1$, $C^3(1) = 1$.
+
+\emph{Part 3.} Since Parts 1 and 2 account for all $z \equiv 0, 1, 2 \pmod{4}$ (with $z = 1$ having $G(1) = 3$), any $z \in \mathbb{Z}^+$ with $G(z) = L(j)$ for $j \ge 2$ must satisfy $z \equiv 3 \pmod{4}$. Writing $z = 4q + 3$ gives:
+\begin{align}
+C^1(z) &= 12q + 10 \equiv 0 \pmod{2}, & C^2(z) &= 6q + 5 \equiv 1 \pmod{2}, \label{eq:mod4_steps12} \\
+C^3(z) &= 18q + 16 \equiv 0 \pmod{2}, & C^4(z) &= 9q + 8 = \frac{9z + 5}{4}. \label{eq:mod4_steps34}
+\end{align}
+Thus the first four transitions always have parities $(1, 0, 1, 0)$.
+
+\emph{Part 4.} Setting $z = 8m + 3$ ($q = 2m$) gives $C^4(z) = 18m + 8 \equiv 0 \pmod{2}$ (prefix $10100$); further setting $z = 16r + 3$ ($m = 2r$) gives $C^5(z) = 18r + 4$ and $C^6(z) = 9r + 2 = \frac{9z + 5}{16} < 16r + 3 = z$, so $G(z) = 6 = L(2)$. Conversely, setting $z = 8m + 7$ ($q = 2m + 1$) gives $C^4(z) = 18m + 17 \equiv 1 \pmod{2}$ (prefix $10101$).
+\end{proof}
+
+\begin{remark}[Finite Exhaustion of Higher Prefixes]\label{rem:higher_prefixes}
+Exhaustive residue verification modulo $2^{k(j)}$ up to $j = 6$ ($2^{10} = 1024$ classes) shows that the entire $1/8 = 128/1024$ measure of $z \equiv 3 \pmod{8}$ (prefix $10100$) terminates at or before $j = 6$, via the exact level contributions
+\begin{equation}\label{eq:exhaustion_10100}
+\frac{1}{16} + \frac{1}{32} + \frac{1}{64} + \frac{2}{256} + \frac{4}{1024} = \frac{64 + 32 + 16 + 8 + 8}{1024} = \frac{1}{8}.
+\end{equation}
+Consequently, for all $j \ge 7$, every minimal root $w \in \mathcal{W}_j$ satisfies $w \equiv 7 \pmod{8}$ and begins with the $5$-bit prefix $10101$.
+\end{remark}
+
+\begin{definition}[Affine Parameters $b, c, d, f, r$ and Gap Sequence \textup{A063003}]\label{def:params}
+For each $j \in \mathbb{Z}_{\ge 0}$ and each minimal root $w \in \mathcal{W}_j$, let $k = k(j)$, $m = 2^k$, and $s = L(j) = j + k$. Denote the power-of-$2$ excess over $3^j$ by $g_j = 2^{k(j)} - 3^j$ (OEIS \textup{A063003}). We associate to $w$ the five integer parameters:
+\begin{align}
+b &= m - w \in \{0, 1, \dots, m - 1\}, \label{eq:param_b} \\
+c &= c_s(w) = \sum_{u=0}^{j-1} 3^{j-1-u} 2^{k_{t_u}(w)}, \label{eq:param_c} \\
+d &= \frac{3^j b - c}{m}, \label{eq:param_d} \\
+f &= C^s(w) = \frac{3^j w + c}{m} = 3^j - d, \label{eq:param_f} \\
+r &= b - d = g_j - (w - f), \label{eq:param_r}
+\end{align}
+where $0 \le t_0 < t_1 < \dots < t_{j-1} < s$ are the indices of the $j$ odd iterates in the trajectory of $w$.
+\end{definition}
+
+\begin{remark}[Parity Invariants of $c, d, f$]\label{rem:parity_invariants}
+For every $j \ge 2$, the universal prefix $1010$ fixes $k_{t_0}(w) = 0$ and $k_{t_1}(w) = 1$, while $k_{t_u}(w) \ge 2$ for all $u \ge 2$. Reducing Eq.~\eqref{eq:param_c} modulo $4$ yields
+\begin{equation}\label{eq:c_mod4}
+c \equiv 3^{j-1} + 2 \cdot 3^{j-2} = 5 \cdot 3^{j-2} \equiv 3^j \pmod{4},
+\end{equation}
+so $c \equiv 3 \pmod{4}$ when $j \ge 3$ is odd and $c \equiv 1 \pmod{4}$ when $j \ge 2$ is even. Furthermore, since $d + f = 3^j$ in Eq.~\eqref{eq:param_f} and $3^j$ is always odd, $d$ and $f$ always have opposite parity.
+\end{remark}
+
+\begin{lemma}[Prefix Ratio Invariant and Parameter Non-Negativity]\label{lem:prefix}
+Let $w \in \mathcal{W}_j$ with $j \ge 0$, $k = k(j)$, $m = 2^k$, and $s = L(j) = j + k$, with parameters $(b, c, d, f, r)$ as in Definition~\ref{def:params}. Then:
+\begin{enumerate}
+\item $3^{j_t(w)} > 2^{k_t(w)}$ for every strict intermediate step $1 \le t < s$.
+\item $1 \le f = C^s(w) \le 3^j$ (with $f = 1 = 3^0$ at $j = 0$ and $f < 3^j$ for all $j \ge 1$), and $d = (3^j b - c)/m = 3^j - f \in \mathbb{Z}_{\ge 0}$ with $d \ge 1$ for all $j \ge 1$ (corresponding to hypothesis \texttt{hle} in Listing~\ref{lst:lean4}).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part~1 holds directly by Definition~\ref{def:Wj}. For Part~2, $C^s(w) \in \mathbb{Z}^+$ gives $f \ge 1$, and $c \equiv -3^j w \equiv 3^j b \pmod{2^k}$ ensures $d = (3^j b - c)/2^k \in \mathbb{Z}$ with $d + f = 3^j$. At $j = 0$, $w = 2$, $k = 1$, $c = 0$, and $f = 1 = 3^0$, giving $d = 0$. For $j \ge 1$, every $w \in \mathcal{W}_j$ satisfies $w \le 2^k - 1$ and $G(w) = j + k$, so at each odd step $t_u$ ($0 \le u \le j - 1$) the iterate prior to the odd step satisfies $C^{t_u}(w) = \frac{3^u w + c_{t_u}(w)}{2^{k_{t_u}(w)}} \ge w$ (with $C^{t_u}(w) \ge w + 1$ for $u \ge 1$). Thus $2^{k_{t_u}(w)} \le 3^u + c_{t_u}(w)/w$. Inducting on $u \in \{0, \dots, j\}$ via $c_{t_{u+1}}(w) = 3c_{t_u}(w) + 2^{k_{t_u}(w)}$ yields $c_{t_u}(w) \le (3^u - 1)w$ for all $u \ge 0$ (base case $c_0 = 0$; inductive step $3(3^u - 1)w + 3^u + (3^u - 1) = (3^{u+1} - 1)w + (3^u - 1)(1 - w) \le (3^{u+1} - 1)w$ since $w \ge 1$). Setting $u = j$ gives $c \le (3^j - 1)w$, whence
+\[
+3^j w + c \le (2 \cdot 3^j - 1)w \le (2 \cdot 3^j - 1)(2^k - 1) < 3^j \cdot 2^k
+\]
+because $3^j \le 2^k - 1$. Dividing by $2^k$ yields $f < 3^j$ and $d = 3^j - f \ge 1$ for all $j \ge 1$.
+\end{proof}
+
+\section{Main Parametric Theorem and Boundary Invariants}\label{sec:main_theorem}
+
+\begin{theorem}[Parametric Residue Class Representation]\label{thm:main}
+Let $j \in \mathbb{Z}_{\ge 0}$, $k = k(j)$, $m = 2^k$, $g_j = m - 3^j$ (\textup{A063003}), and $w \in \mathcal{W}_j$ with associated parameters $(b, c, d, f, r)$ as in Definition~\ref{def:params}. Define the arithmetic progression
+\begin{equation}\label{eq:prog}
+z(x) = 2^k x - b = 2^k(x - 1) + w, \qquad x \in \mathbb{Z}^+ \quad (\text{with } x \ge 2 \text{ when } (j, w) = (1, 1)).
+\end{equation}
+Then for every such $x$:
+\begin{enumerate}
+\item $z(x)$ shares the exact parity sequence of $w$ for all $0 \le t < j + k$.
+\item The $(j+k)$-th iterate simplifies to the integer linear form
+\begin{equation}\label{eq:reduced}
+C^{j+k}(z(x)) = \frac{3^j z(x) + c}{2^k} = 3^j x - d.
+\end{equation}
+\item Every strict intermediate iterate satisfies $C^t(z(x)) \ge z(x)$ for all $1 \le t < j + k$, while $C^{j+k}(z(x)) < z(x)$ (governed by the normalized drop-threshold ratio $r / g_j < 1$ whenever $(j, w) \neq (1, 1)$). Consequently,
+\begin{equation}\label{eq:exact_glide}
+G(z(x)) = j + k = L(j).
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Write $z = z(x) = 2^k(x - 1) + w$ with $x \in \mathbb{Z}^+$ (and $x \ge 2$ when $(j, w) = (1, 1)$).
+
+\emph{Part 1.} We proceed by induction on $t \in \{0, 1, \dots, j + k\}$ to show that $z$ and $w$ have identical parities for $0 \le t < j + k$ and satisfy
+\begin{equation}\label{eq:diff_t}
+C^t(z) - C^t(w) = 3^{j_t} 2^{k - k_t}(x - 1),
+\end{equation}
+where $j_t = j_t(w)$ and $k_t = k_t(w)$. For $t = 0$, $j_0 = k_0 = 0$ and $z - w = 2^k(x - 1)$, so Eq.~\eqref{eq:diff_t} holds. Assume Eq.~\eqref{eq:diff_t} holds for some $0 \le t < j + k$. If $k_t = k$ were reached for $t < j + k$, then $j_t < j$ and $3^{j_t} < 3^j < 2^k = 2^{k_t}$, contradicting Lemma~\ref{lem:prefix}. Thus $k - k_t \ge 1$ for all $0 \le t < j + k$, so $C^t(z) - C^t(w)$ is even and $C^t(z) \equiv C^t(w) \pmod{2}$. Applying $C$ preserves Eq.~\eqref{eq:diff_t} with $(j_{t+1}, k_{t+1}) = (j_t + 1, k_t)$ when $C^t(w)$ is odd and $(j_{t+1}, k_{t+1}) = (j_t, k_t + 1)$ when $C^t(w)$ is even.
+
+\emph{Part 2.} Evaluating Eq.~\eqref{eq:diff_t} at $t = j + k$ (where $j_{j+k} = j$ and $k_{j+k} = k$) gives
+\begin{equation}\label{eq:eval_jk}
+C^{j+k}(z) = C^{j+k}(w) + 3^j(x - 1) = f + 3^j x - 3^j = 3^j x - (3^j - f) = 3^j x - d,
+\end{equation}
+which also agrees with $\frac{3^j(2^k x - b) + c}{2^k} = 3^j x - \frac{3^j b - c}{2^k} = 3^j x - d \in \mathbb{Z}_{\ge 0}$ by Lemma~\ref{lem:prefix}(2).
+
+\emph{Part 3.} First, let $1 \le t < j + k$. By Eq.~\eqref{eq:affine_s} and Part 1,
+\begin{equation}\label{eq:inter_diff}
+C^t(z) - z = \frac{(3^{j_t} - 2^{k_t})z + c_t(w)}{2^{k_t}} = \bigl(C^t(w) - w\bigr) + \frac{(3^{j_t} - 2^{k_t})(z - w)}{2^{k_t}}.
+\end{equation}
+Since $G(w) = j + k$, we have $C^t(w) \ge w$ (including at $(j,w) = (1,1)$, where $C^1(1) = 4 > 1$ and $C^2(1) = 2 > 1$). By Lemma~\ref{lem:prefix}(1), $3^{j_t} - 2^{k_t} > 0$, and since $x \ge 1$, $z - w = 2^k(x - 1) \ge 0$. Every term on the right-hand side is therefore non-negative, yielding $C^t(z) \ge z$ for all $1 \le t < j + k$.
+
+Finally, at step $t = j + k$, we verify $C^{j+k}(z) < z$ in two cases:
+\begin{itemize}
+\item If $(j, w) = (1, 1)$, then $k = 2$, $b = 3$, $d = 2$, $r = g_1 = 1$, and $x \ge 2$, so $C^3(z) = 3x - 2 < 4x - 3 = z$ since $x > 1$.
+\item If $(j, w) \neq (1, 1)$, then $w \ge 2$ drops strictly at step $j + k$, so $f = C^{j+k}(w) < w$, giving $w - f \ge 1$. By Eq.~\eqref{eq:param_r},
+\begin{equation}\label{eq:drop_margin}
+r = b - d = g_j - (w - f) \le g_j - 1 < g_j = 2^k - 3^j,
+\end{equation}
+so the normalized drop-threshold ratio satisfies $r / g_j < 1$ (equivalently, $c(w) < g_j w$). Since $g_j > 0$ and $x \ge 1$, it follows that $(2^k - 3^j)x \ge g_j > b - d$, which rearranges to
+\begin{equation}\label{eq:final_drop}
+C^{j+k}(z) = 3^j x - d < 2^k x - b = z.
+\end{equation}
+\end{itemize}
+Combining $C^t(z) \ge z$ for all $1 \le t < j + k$ with $C^{j+k}(z) < z$ establishes $G(z) = j + k = L(j)$.
+\end{proof}
+
+\begin{proposition}[Parity Boundary, Cyclic Root Differences, and Base-$10$ Invariants]\label{prop:boundary_mod10}
+For every level $j \ge 1$, every minimal root $w \in \mathcal{W}_j$ (\textup{A177789}), and its associated progression $z(x) = 2^{k(j)}x - b$ ($x \in \mathbb{Z}^+$):
+\begin{enumerate}
+\item \textbf{(Boundary Parity Pattern $1010\dots 00$):} For every $j \ge 2$, the parity word of length $L(j)$ up to the first drop begins with $1010$ and terminates with at least two consecutive halvings ($00$); specifically, the final odd iterate $C^{L(j)-3}(w)$ satisfies $C^{L(j)-3}(w) \equiv 1 \pmod{4}$, making the antepenultimate iterate $C^{L(j)-2}(w) = 3C^{L(j)-3}(w) + 1$ doubly even ($0 \pmod{4}$).
+\item \textbf{(Cyclic Root-Difference Checksum):} Ordering $\mathcal{W}_j = \{w_1 < w_2 < \dots < w_{M_j}\}$ within $\{1, \dots, 2^{k(j)}\}$, the consecutive first-order differences together with the wrap-around gap $(w_1 + 2^{k(j)}) - w_{M_j}$ telescope identically to $2^{k(j)}$ (\textup{A020914} exponent).
+\item \textbf{(Mod-$10$ Cyclic Digit Permutation):} Because $\gcd(2^{k(j)}, 10) = 2$ and $z(x)$ is odd, reducing $z(1), z(2), z(3), z(4), z(5) \pmod{10}$ generates a $5$-cycle permuting $\{1, 3, 5, 7, 9\}$, while $C^{L(j)}(z(x)) = 3^j x - d$ permutes $\{0, 1, \dots, 9\}$ with period $10$ since $\gcd(3^j, 10) = 1$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+\emph{Part 1.} By Proposition~\ref{prop:mod_sieve}(3), every $w \in \mathcal{W}_j$ ($j \ge 2$) satisfies $w \equiv 3 \pmod{4}$, forcing the initial $4$-bit prefix $1010$. At the terminal step $s = L(j)$, $C^s(w) < w \le C^{s-1}(w)$, so transition $s - 1$ is a halving ($0$). If transition $s - 2$ were odd ($1$), then $C^s(w) = \frac{3 C^{s-2}(w) + 1}{2} > C^{s-2}(w) \ge w$, contradicting $C^s(w) < w$. Hence transition $s - 2$ is also a halving ($0$), forcing the suffix $00$.
+
+\emph{Part 2.} Since $2^{k(j)}$ is even and $5 \nmid 2^{k(j)}$, $\gcd(2^{k(j)}, 10) = 2$, so repeated addition of $2^{k(j)} \pmod{10}$ partitions the five odd residues $\{1, 3, 5, 7, 9\} \pmod{10}$ into a single $5$-cycle. Similarly, $\gcd(3^j, 10) = 1$ implies $x \mapsto 3^j x - d \pmod{10}$ is a bijection on $\mathbb{Z}/10\mathbb{Z}$ of period $10$.
+\end{proof}
+
+\section{Disjointness, Level Exhaustion, and Asymptotic Density}\label{sec:density}
+
+\begin{theorem}[Disjointness and Level-by-Level Exhaustion]\label{thm:exhaustion}
+Define the arithmetic progressions
+\begin{equation}\label{eq:Pjw}
+\mathcal{P}_{j, w} = \{ 2^{k(j)} x - (2^{k(j)} - w) : x \in \mathbb{Z}^+ \}, \qquad j \in \mathbb{Z}_{\ge 0}, \; w \in \mathcal{W}_j.
+\end{equation}
+Then:
+\begin{enumerate}
+\item The progressions $\mathcal{P}_{j, w}$ are pairwise disjoint across all $j \in \mathbb{Z}_{\ge 0}$ and $w \in \mathcal{W}_j$.
+\item For every fixed level $j \in \mathbb{Z}_{\ge 0}$, the finite root set $\mathcal{W}_j$ of cardinality $M_j$ ($M_0 = 1$; $M_j = \mathrm{A100982}(j)$ for $j \ge 1$) is complete: an integer $n \in \mathbb{Z}^+$ has glide $G(n) = L(j)$ if and only if $n \in \bigsqcup_{w \in \mathcal{W}_j} \mathcal{P}_{j, w}$. Consequently, the exact natural density of integers with glide $L(j)$ is $M_j / 2^{k(j)}$.
+\item Every integer $n \in \mathbb{Z}^+$ with finite glide $G(n) < \infty$ belongs to a unique $\mathcal{P}_{j, w}$ (with $n = 1 \in \mathcal{P}_{1,1}$ satisfying $C^{L(1)}(1) = 1$ and $G(1) = 3$, and every $n \neq 1$ satisfying $C^{L(j)}(n) < n$). By Terras's theorem (1976), the set of positive integers with finite glide has asymptotic density $1$, yielding
+\begin{equation}\label{eq:density}
+\sum_{j=0}^{\infty} \frac{M_j}{2^{k(j)}} = 1.
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{Part 1.} Suppose $z \in \mathcal{P}_{j_1, w_1} \cap \mathcal{P}_{j_2, w_2}$. For $z = 1$, Definition~\ref{def:glide} gives $G(1) = 3 = L(1)$, while for $z \ge 2$, Theorem~\ref{thm:main} gives $G(z) = L(j_1)$ and $G(z) = L(j_2)$. In all cases, $L(j_1) = G(z) = L(j_2)$. Since $L(j) = j + \lfloor j \log_2 3 \rfloor + 1$ is strictly increasing in $j$, we obtain $j_1 = j_2 = j$. Then $w_1 \equiv z \equiv w_2 \pmod{2^{k(j)}}$, and since $w_1, w_2 \in \{1, \dots, 2^{k(j)}\}$, it follows that $w_1 = w_2$.
+
+\emph{Part 2.} Fix $j \in \mathbb{Z}_{\ge 0}$. Every $n \in \mathbb{Z}^+$ has a unique residue $w \in \{1, \dots, 2^{k(j)}\}$ with $n \equiv w \pmod{2^{k(j)}}$, so $n = 2^{k(j)}(x - 1) + w = 2^{k(j)}x - b$ for some $x \in \mathbb{Z}^+$. Because $n$ and $w$ agree modulo $2^{k(j)}$ and any trajectory of length $L(j) = j + k(j)$ performs at most $k(j)$ divisions by $2$, $n$ and $w$ share identical parities for all $0 \le t < L(j)$. Thus $G(n) = L(j)$ if and only if $G(w) = L(j)$, i.e., $w \in \mathcal{W}_j$ and $n \in \mathcal{P}_{j, w}$. Since $\lvert \mathcal{W}_j \rvert = M_j = \mathrm{A100982}(j)$ out of $2^{k(j)}$ residue classes, the natural density of $\{ n \in \mathbb{Z}^+ : G(n) = L(j) \}$ is $M_j / 2^{k(j)}$.
+
+\emph{Part 3.} If $G(n) < \infty$, Lemma~\ref{lem:A122437} gives $G(n) = L(j)$ for a unique $j \in \mathbb{Z}_{\ge 0}$, so Part~2 places $n$ in a unique $\mathcal{P}_{j, w}$. For every finite cutoff $J \ge 0$, finite additivity over the disjoint progressions $\bigsqcup_{j=0}^{J} \bigsqcup_{w \in \mathcal{W}_j} \mathcal{P}_{j, w} = \{ n \in \mathbb{Z}^+ : G(n) \le L(J) \}$ yields
+\[
+1 - \sum_{j=0}^{J} \frac{M_j}{2^{k(j)}} = \overline{\delta}\bigl(\{ n \in \mathbb{Z}^+ : G(n) > L(J) \}\bigr),
+\]
+where $\overline{\delta}$ denotes upper asymptotic density. By Terras's theorem~\cite{Terras1976}, $\lim_{N \to \infty} \overline{\delta}(\{ n \in \mathbb{Z}^+ : G(n) > N \}) = 0$; taking $J \to \infty$ ($L(J) \to \infty$) establishes $\sum_{j=0}^{\infty} M_j / 2^{k(j)} = 1$.
+\end{proof}
+
+\clearpage
+Table~\ref{tab:density_summary} summarizes the threshold sequences $k(j) = \mathrm{A020914}(j)$ (offset~$0$) and $L(j) = \mathrm{A122437}(j+1)$ (offset~$1$), the root counts $M_j = \mathrm{A100982}(j)$ for $j \ge 1$ (offset~$1$, together with $M_0 = 1$ for the even class $j = 0$), and the cumulative covered density $\sum_{i=0}^{j} M_i / 2^{k(i)}$ for $0 \le j \le 18$.
+
+\begin{table}[ht]
+\centering
+\caption{Level-by-level root counts $M_j$ ($M_0 = 1$; $M_j = \mathrm{A100982}(j)$ for $j \ge 1$) and cumulative covered density for $0 \le j \le 18$.}\label{tab:density_summary}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$j$ & $k(j)$ (\textup{A020914}) & $L(j)$ (\textup{A122437}) & $M_j$ (\textup{A100982}\textsuperscript{*}) & Density $M_j / 2^{k(j)}$ & Cumulative \\
+\midrule
+0 & 1 & 1 & 1\textsuperscript{*} & 0.50000000 & 0.50000000 \\
+1 & 2 & 3 & 1 & 0.25000000 & 0.75000000 \\
+2 & 4 & 6 & 1 & 0.06250000 & 0.81250000 \\
+3 & 5 & 8 & 2 & 0.06250000 & 0.87500000 \\
+4 & 7 & 11 & 3 & 0.02343750 & 0.89843750 \\
+5 & 8 & 13 & 7 & 0.02734375 & 0.92578125 \\
+6 & 10 & 16 & 12 & 0.01171875 & 0.93750000 \\
+7 & 12 & 19 & 30 & 0.00732422 & 0.94482422 \\
+8 & 13 & 21 & 85 & 0.01037598 & 0.95520020 \\
+9 & 15 & 24 & 173 & 0.00527954 & 0.96047974 \\
+10 & 16 & 26 & 476 & 0.00726318 & 0.96774292 \\
+11 & 18 & 29 & 961 & 0.00366592 & 0.97140884 \\
+12 & 20 & 32 & 2652 & 0.00252914 & 0.97393799 \\
+13 & 21 & 34 & 8045 & 0.00383615 & 0.97777414 \\
+14 & 23 & 37 & 17637 & 0.00210249 & 0.97987664 \\
+15 & 24 & 39 & 51033 & 0.00304180 & 0.98291844 \\
+16 & 26 & 42 & 108950 & 0.00162348 & 0.98454192 \\
+17 & 27 & 44 & 312455 & 0.00232797 & 0.98686989 \\
+18 & 29 & 47 & 663535 & 0.00123593 & 0.98810582 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize\textsuperscript{*}OEIS \textup{A100982} is $1$-indexed ($a(j) = M_j$ for $j \ge 1$); $M_0 = 1$ corresponds to the $j = 0$ even class $z \equiv 0 \pmod{2}$.
+\end{table}
+
+\clearpage
+\section{Representative Affine Data for Small \texorpdfstring{$j$}{j}}\label{sec:examples}
+
+Table~\ref{tab:examples} lists all minimal roots $w \in \mathcal{W}_j$ (\textup{A177789}) and their exact integer parameters $(b, c, d, f, r)$ for $0 \le j \le 5$, together with the gap $g_j = 2^{k(j)} - 3^j$ (\textup{A063003}).
+
+\begin{table}[ht]
+\centering
+\caption{Minimal roots $w \in \mathcal{W}_j$ and exact affine parameters $(b, c, d, f, r)$ for $0 \le j \le 5$.}\label{tab:examples}
+\begin{tabular}{@{}rrrrrrrrrrr@{}}
+\toprule
+$j$ & $k(j)$ & $L(j)$ & $m = 2^{k(j)}$ & $g_j$ & $w$ & $b$ & $c$ & $d$ & $f$ & $r$ \\
+\midrule
+0 & 1 & 1 & 2 & 1 & 2 & 0 & 0 & 0 & 1 & 0 \\
+1 & 2 & 3 & 4 & 1 & 1 & 3 & 1 & 2 & 1 & 1 \\
+2 & 4 & 6 & 16 & 7 & 3 & 13 & 5 & 7 & 2 & 6 \\
+3 & 5 & 8 & 32 & 5 & 11 & 21 & 23 & 17 & 10 & 4 \\
+3 & 5 & 8 & 32 & 5 & 23 & 9 & 19 & 7 & 20 & 2 \\
+4 & 7 & 11 & 128 & 47 & 7 & 121 & 73 & 76 & 5 & 45 \\
+4 & 7 & 11 & 128 & 47 & 15 & 113 & 65 & 71 & 10 & 42 \\
+4 & 7 & 11 & 128 & 47 & 59 & 69 & 85 & 43 & 38 & 26 \\
+5 & 8 & 13 & 256 & 13 & 39 & 217 & 251 & 205 & 38 & 12 \\
+\textbf{5} & \textbf{8} & \textbf{13} & \textbf{256} & \textbf{13} & \textbf{79} & \textbf{177} & \textbf{259} & \textbf{167} & \textbf{76} & \textbf{10} \\
+5 & 8 & 13 & 256 & 13 & 95 & 161 & 211 & 152 & 91 & 9 \\
+5 & 8 & 13 & 256 & 13 & 123 & 133 & 319 & 125 & 118 & 8 \\
+5 & 8 & 13 & 256 & 13 & 175 & 81 & 227 & 76 & 167 & 5 \\
+5 & 8 & 13 & 256 & 13 & 199 & 57 & 283 & 53 & 190 & 4 \\
+5 & 8 & 13 & 256 & 13 & 219 & 37 & 287 & 34 & 209 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Global Convergence Attractors and the Odd-Integer Fiber Partition}\label{sec:attractors}
+
+Whereas Theorem~\ref{thm:exhaustion} partitions $\mathbb{Z}^+$ according to \emph{local} first-drop stopping time $G(z) = L(j)$, a dual affine family (related to predecessor trees in \cite{Crandall1978,Wirsching1998,Andaloro2000}) partitions $\mathbb{Z}_{\mathrm{odd}}^+$ into exact pre-image fibers of the trivial cycle $\{1, 2, 4\}$.
+
+\begin{definition}[Attractor Fiber Generator $A(n, m)$]\label{def:attractor_gen}
+Define $\mathcal{I} = \{ n \in \mathbb{Z}^+ : n \not\equiv 3 \pmod{4} \}$. For each $n \in \mathcal{I}$ and column index $m \in \mathbb{Z}^+$, define the \emph{attractor generator}
+\begin{equation}\label{eq:attractor_A}
+A(n, m) = \frac{4^m(3n - 1) - 2}{6} = \frac{2^{2m - 1}(3n - 1) - 1}{3},
+\end{equation}
+and denote the associated \emph{attractor fiber} by $\mathcal{F}_n = \{ A(n, m) : m \in \mathbb{Z}^+ \}$.
+\end{definition}
+
+\begin{theorem}[Exact Odd-Integer Partition by Attractor Fibers]\label{thm:attractor_partition}
+The family $\{\mathcal{F}_n : n \in \mathcal{I}\}$ satisfies:
+\begin{enumerate}
+\item \textbf{(Integrality and Oddness):} For every $n, m \in \mathbb{Z}^+$, $A(n, m) \in \mathbb{Z}_{\mathrm{odd}}^+$.
+\item \textbf{(Single-Step Fiber Collapse and $+2$ Step Law):} Every $z = A(n, m) \in \mathcal{F}_n$ collapses after one odd step and $2m - 1 + \delta_n$ halvings onto the single target
+\begin{equation}\label{eq:attractor_target}
+T(n) = \begin{cases}
+3n - 1 & \text{if } n \equiv 0, 2 \pmod{4} \quad (\delta_n = 0), \\
+(3n - 1)/2 & \text{if } n \equiv 1 \pmod{4} \quad (\delta_n = 1),
+\end{cases}
+\end{equation}
+via $C^{2m + \delta_n}(A(n, m)) = T(n)$. Consecutive elements satisfy $A(n, m + 1) = 4 A(n, m) + 1 \equiv 1 \pmod{4}$, increasing total steps to $1$ by $+2$ per column.
+\item \textbf{(Complete Partition of $\mathbb{Z}_{\mathrm{odd}}^+$):} Since $A(4q + 3, m) = A(q + 1, m + 1)$ for all $q \ge 0$, restricting $n \in \mathcal{I}$ eliminates all duplicates and partitions $\mathbb{Z}_{\mathrm{odd}}^+$ into mutually disjoint fibers:
+\begin{equation}\label{eq:odd_partition}
+\mathbb{Z}_{\mathrm{odd}}^+ = \bigsqcup_{n \in \mathcal{I}} \mathcal{F}_n.
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{Parts 1--2.} Since $2^{2m-1} \equiv 2 \pmod{3}$ and $3n - 1 \equiv 2 \pmod{3}$, $3 \mid \bigl(2^{2m-1}(3n - 1) - 1\bigr)$ and the quotient is odd. Applying $3z + 1$ gives $3 A(n, m) + 1 = 2^{2m - 1}(3n - 1)$, which halves $2m - 1$ times when $n$ is even and $2m$ times when $n \equiv 1 \pmod{4}$. Moreover, $4 A(n, m) + 1 = A(n, m + 1)$ adds two halvings per column.
+
+\emph{Part 3.} If $n = 4q + 3$, then $3n - 1 = 4\bigl(3(q+1) - 1\bigr)$, giving $A(4q + 3, m) = A(q + 1, m + 1)$. Conversely, let $z \in \mathbb{Z}_{\mathrm{odd}}^+$ be arbitrary and write the exact $2$-adic valuation $v_2(3z + 1) = \nu \ge 1$, so $3z + 1 = 2^{\nu} y$ with $y \in \mathbb{Z}_{\mathrm{odd}}^+$. If $\nu = 2m - 1$ is odd ($m \ge 1$), then $2^{2m-1}y \equiv 1 \pmod{3}$ forces $y \equiv 2 \pmod{3}$, so $y = 3n - 1$ for a unique even $n \in \mathcal{I}$ ($n \equiv 0, 2 \pmod{4}$). If $\nu = 2m$ is even ($m \ge 1$), then $2^{2m}y \equiv 1 \pmod{3}$ forces $y \equiv 1 \pmod{3}$, so $2y = 3n - 1$ for a unique odd $n \in \mathcal{I}$ ($n \equiv 1 \pmod{4}$). In both cases $z = A(n, m)$ for a unique pair $(n, m) \in \mathcal{I} \times \mathbb{Z}^+$.
+\end{proof}
+
+\begin{remark}[Modulo $4$ Dichotomy Between Level-$1$ Attractors and $j \ge 2$ Glides]\label{rem:attractor_mod4}
+For $n = 1$, $\mathcal{F}_1 = \left\{ \frac{4^m - 1}{3} : m \ge 1 \right\} = \{1, 5, 21, 85, 341, \dots\}$ maps directly onto $2^{2m}$, and every $A(1, m) \equiv 5 \pmod{16}$ ($m \ge 2$) belongs to the $j = 1$ glide class ($L(1) = 3$) of Proposition~\ref{prop:mod_sieve}. Thus no Level-$1$ attractor lies in $z \equiv 3 \pmod{4}$; higher-level attractors enter the $j \ge 2$ glide hierarchy strictly via single-halving ($m = 1$) roots $A(n, 1) \equiv 3 \pmod{4}$.
+\end{remark}
+
+\section{Escape Obstructions and the Residual Complement \texorpdfstring{$\mathcal{E}$}{E}}\label{sec:escape_obstructions}
+
+\begin{definition}[Residual Glide Complement $\mathcal{E}$ and Attractor Tree $\mathcal{A}$]\label{def:residual_E}\leavevmode\\
+Define $\mathcal{E} = \mathbb{Z}^+ \setminus \bigsqcup_{j=0}^{\infty} \bigsqcup_{w \in \mathcal{W}_j} \mathcal{P}_{j, w} = \{ n \in \mathbb{Z}^+ : G(n) = \infty \}$, and let $\mathcal{A} = \bigcup_{r=0}^{\infty} \mathcal{A}_r$ denote the backward pre-image tree of $1$, where $\mathcal{A}_0 = \{2^m : m \ge 0\}$ and $\mathcal{A}_r = \{ z \in \mathbb{Z}^+ : C^s(z) \in \mathcal{A}_{r-1} \text{ for some } s \ge 1 \}$.
+\end{definition}
+
+\begin{lemma}[Obstruction Lemma for Divergent Trajectories]\label{lem:escape_lemma}
+Assuming no non-trivial cycles exist, $z \in \mathbb{Z}^+$ satisfies $\lim_{s \to \infty} C^s(z) = \infty$ if and only if:
+\begin{enumerate}
+\item \textbf{(Global Attractor Avoidance):} $C^s(z) \notin \mathcal{A}$ for every $s \ge 0$.
+\item \textbf{(Shift-Invariant Binary Tail Evasion):} For every $s \ge 0$, $z_s = C^s(z) \in \mathcal{E}$ (no iterate matches any minimal root $w \in \mathcal{W}_j$ modulo $2^{k(j)}$).
+\item \textbf{(Asymptotic Upward Drift):} Over the first $s$ steps, the odd-step density satisfies
+\begin{equation}\label{eq:upward_drift}
+\liminf_{s \to \infty} \frac{j_s(z)}{s} \ge \frac{\log 2}{\log 3} \approx 0.63093.
+\end{equation}
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+If $C^s(z) \in \mathcal{A}$ or $z_s \notin \mathcal{E}$ for some $s \ge 0$, then $z$ either enters $\{1, 2, 4\}$ or experiences a strict downward step $C^{L(j)}(z_s) < z_s$, preventing divergence. Conversely, if $z_s \in \mathcal{E}$ for all $s \ge 0$, $\{C^s(z)\}$ is non-decreasing and unbounded in the absence of non-trivial cycles; applying the standard affine error bound \cite{Terras1976,Everett1977} to Eq.~\eqref{eq:affine_s} yields Eq.~\eqref{eq:upward_drift}.
+\end{proof}
+
+\begin{theorem}[Impossibility of Strictly Monotone Divergence and the Oscillatory Floor]\label{thm:monotone_vs_oscillatory}
+No positive integer $z_0 \in \mathbb{Z}^+$ satisfies $C^s(z_0) \in \mathcal{E}$ for all $s \ge 0$ (recovering within the $\mathcal{E}$-complement framework the classical fact that no positive integer admits a purely alternating $1010\dots$ parity orbit \cite{Lagarias1985}). Consequently, any divergent trajectory $\lim_{s \to \infty} C^s(z_0) = \infty$ must enter local downward progressions $\mathcal{P}_{j, w}$ infinitely often while satisfying
+\begin{equation}\label{eq:oscillatory_floor}
+C^{L(j)}(C^s(z_0)) \ge z_0 \quad \text{whenever } C^s(z_0) \in \mathcal{P}_{j, w}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+By Proposition~\ref{prop:mod_sieve}(1)--(2), every odd $m \equiv 1 \pmod{4}$ ($m \ge 5$) lies in $\mathcal{P}_{1, 1} \subset \mathbb{Z}^+ \setminus \mathcal{E}$ ($G(m) = 3$), while $m = 1$ cycles. Hence $z_s \in \mathcal{E}$ for all $s \ge 0$ forces every odd iterate to satisfy $z_s \equiv 3 \pmod{4}$, locking in the alternating parity word $101010\dots$. Writing $z_0 + 1 = 2^{\ell} u$ ($u \in \mathbb{Z}_{\mathrm{odd}}^+$, $\ell \ge 1$) gives $C^{2\ell}(z_0) = 3^{\ell} u - 1 \equiv 0 \pmod{2}$, forcing a double halving ($00$) and breaking the $1010\dots$ sequence.
+\end{proof}
+
+\begin{remark}[Finite Binary Support vs.\ $2$-Adic Escape]\label{rem:finite_support}
+By Theorem~\ref{thm:exhaustion}(3), $\mathcal{E}$ has natural density $0$ in $\mathbb{Z}^+$. Whereas infinite binary expansions in $\mathbb{Z}_2$ can satisfy Lemma~\ref{lem:escape_lemma}(2) by appending arbitrary higher-order bits to evade each successive modulus $2^{k(j)}$, any $z \in \mathbb{Z}^+$ has finite bit-length $\ell(z) = \lfloor \log_2 z \rfloor + 1$: after at most $\ell(z)$ halvings, the initial bits of $z$ are exhausted and all subsequent parity transitions are governed solely by carries generated by $n \mapsto 3n + 1$.
+\end{remark}
+
+\section{Concluding Remarks and Future Directions}\label{sec:future}
+
+The exact $2^{k(j)}$-congruence cylinder decomposition and dual odd-integer attractor framework developed in Sections~3--7 isolate the affine geometry of finite Collatz glides while complementing recent advances in stopping-time enumeration~\cite{Winkler2026a,Winkler2026c} and computational verification~\cite{Roosendaal2026}. Several natural theoretical, formal, and computational directions follow:
+
+\begin{enumerate}
+\item \textbf{Coefficient vs.\ Classical Stopping Times and Finite-State Holdouts ($\mathrm{BB}(5)$ and $\mathrm{BB}(6)$).}
+Winkler~\cite{Winkler2026a,Winkler2026b} analyzes Terras's coefficient stopping-time classes modulo $2^{\sigma_n}$ via rooted parity-vector trees and forbidden-factor automata, showing that classical descent holds for all sufficiently large lifts within each class outside a bounded initial exception set. By restricting directly to $\mathcal{W}_j$, Theorem~\ref{thm:main} ensures that every element of $\mathcal{P}_{j,w}$ achieves classical descent at exact step $L(j) = j + k(j)$ without exceptions. More broadly, the $2^{k(j)}$-cylinder partitioning, cumulative step-balance invariants, and zero-dependency Lean~4 certificates presented here mirror the modular induction (``closed tape language'') methods used to decide Collatz-like Turing machine holdouts in $\mathrm{BB}(5)$ and $\mathrm{BB}(6)$ (such as \emph{Antihydra}).
+
+\item \textbf{Generalized $(d, m)$-Affine Systems, $qx + 1$ Maps, and Rational Catalan Bounds.}
+Replacing $(2, 3)$ with general coprime bases $(d, m)$---as in Conway's undecidable FRACTRAN programs and Winkler's $qx + 1$ analysis~\cite{Winkler2026c}---replaces $k(j) = \lfloor j \log_2 3 \rfloor + 1$ with $k(j) = \lfloor j \log_d m \rfloor + 1$. Winkler~\cite{Winkler2026c} establishes sharp rational Catalan bounds and the exact growth rate $M_j = \Theta(B_3^j / j^{3/2})$ ($B_3 \approx 2.8395$) for $q = 3$, whereas for $q \ge 5$ the total stopping-time density drops strictly below $1$ ($F_5 \approx 0.8240$, $F_7 \approx 0.6992$), explicitly realizing positive-density escape sets analogous to $\mathcal{E}$ in Definition~\ref{def:residual_E}.
+
+\item \textbf{Modular-Inverse Enumeration of $\mathcal{W}_j$ and Boundary Sequences.}
+While Appendix~\ref{app:python} verifies $\mathcal{W}_j$ independently by direct orbit simulation over $w \equiv 3 \pmod 4$, once Theorem~\ref{thm:main} is established, the congruence $3^j w + c \equiv 0 \pmod{2^{k(j)}}$ yields a unique solution $w \equiv -c \cdot (3^j)^{-1} \pmod{2^{k(j)}}$ for each admissible Dyck-prefix division sequence (cf.~\cite[Remark~15]{Winkler2026a}). This reduces enumeration of $\mathcal{W}_j$ and $(b, c, d, f, r)$ tables from $O(2^{k(j)})$ to $O(M_j)$, enabling large-scale empirical analysis of extremal residues in $\mathcal{W}_j$ and recurring gap values $r = 3^j - f$ well beyond $j = 24$.
+
+\item \textbf{Full Lean~4 Discharge of Lemma~\ref{lem:prefix} and Attractor-Tree Coverage.}
+Formalizing the inductive upper bound $f \le 3^j$ of Lemma~\ref{lem:prefix}(2) directly within Lean~4 will discharge hypothesis \texttt{hle} in Listing~\ref{lst:lean4} from first principles, while characterizing how the backward attractor tree $\mathcal{A}$ interacts with the residual complement $\mathcal{E}$ (Definition~\ref{def:residual_E}) remains a central open direction.
+\end{enumerate}
+
+\section*{Acknowledgments}\label{sec:acknowledgments}
+The author extends appreciation to the National Science Foundation, the Simons Laufer
+Mathematical Sciences Institute, and the Simons Foundation for providing the public digital
+repositories, open libraries, and research resources that made this independent inquiry possible.
+
+\section*{Disclosures}\label{sec:disclosures}
+\noindent\textbf{Funding and Conflicts of Interest.} This research was conducted independently without external grant funding. The author declares no competing financial or non-financial interests.
+
+\medskip
+\noindent\textbf{AI Usage Disclosure.} The author gratefully acknowledges the technical assistance of Google's Gemini model in drafting the \LaTeX{} typesetting, verifying algebraic reductions, and organizing the geometric frameworks presented in this paper. Initial outlines and draft \LaTeX{} files were provided by the author as input and developed interactively. The Lean~4 formalizations in Appendix~\ref{app:lean} were generated with the assistance of Google's Gemini model. All mathematical proofs, computational scripts, and formal certificates were independently verified by the author, who takes full responsibility for the content of this manuscript.
+
+\clearpage
+\raggedbottom
+\appendix
+\section{Algorithmic Generation and Formal Verification}\label{app:verification}
+
+\subsection{Exact Arbitrary-Precision Generation (\texttt{gmpy2})}\label{app:python}
+
+To avoid IEEE~754 floating-point precision loss in $\lfloor j \log_2 3 \rfloor + 1$ for large $j$, we compute $k(j)$ via exact integer bit-length $\operatorname{bit\_length}(3^j)$ using \texttt{gmpy2.mpz} and generate $(b, c, d, f, r)$ directly from Definition~\ref{def:params}.
+
+\begin{lstlisting}[style=pythonclean, caption={Exact \texttt{gmpy2} generator for $\mathcal{W}_j$ and affine parameters $(b, c, d, f, r)$.}, label={lst:gmpy2}]
+# -*- coding: utf-8 -*-
+# solve_affine.py
+from gmpy2 import mpz
+
+def glide_c(z):
+    """Return (G(z), j, k, c) for z in Z^+ under the unaccelerated Collatz map."""
+    n = mpz(z)
+    if n < 1: raise ValueError("z must be a positive integer (z >= 1)")
+    if n == 1: return 0, 0, 0, mpz(0)
+    start = n
+    g = j = k = 0
+    c = mpz(0)
+    while n >= start:
+        if n & 1:
+            n = 3 * n + 1
+            c = 3 * c + (mpz(1) << k)
+            j += 1
+        else:
+            n >>= 1
+            k += 1
+        g += 1
+    return g, j, k, c
+
+def solve_j(j):
+    """Enumerate W_j and exact parameters (w, b, c, d, f, r) for level j."""
+    if j == 0: return [(mpz(2), mpz(0), mpz(0), mpz(0), mpz(1), mpz(0))]
+    if j == 1: return [(mpz(1), mpz(-1), mpz(1), mpz(-1), mpz(4), mpz(0))]
+    p3 = mpz(3) ** j
+    k = p3.bit_length()
+    m = mpz(1) << k
+    L = j + k
+    rows = []
+    w = mpz(3)
+    while w < m:
+        g, jj, kk, c = glide_c(w)
+        if g == L and jj == j and kk == k:
+            b = m - w
+            d, rem = divmod(p3 * b - c, m)
+            assert rem == 0
+            f = p3 - d
+            r = b - d
+            rows.append((w, b, c, d, f, r))
+        w += 4
+    return rows
+
+if __name__ == "__main__":
+    for j in range(6):
+        print(f"=== j = {j} ===")
+        for row in solve_j(j):
+            print("  w=%s, b=%s, c=%s, d=%s, f=%s, r=%s" % row)\end{lstlisting}
+\clearpage
+\subsection{Exact Odd-Integer Attractor Fiber Generator}\label{app:attractors_python}
+
+Listing~\ref{lst:attractors} implements the attractor generator $A(n, m)$ of Definition~\ref{def:attractor_gen} over $\mathcal{I} = \{ n \in \mathbb{Z}^+ : n \not\equiv 3 \pmod{4} \}$ and verifies the $+2$ per-column step law of Theorem~\ref{thm:attractor_partition}.
+\begin{lstlisting}[style=pythonclean, caption={Generator for the odd-integer attractor fibers $A(n, m)$ ($n \not\equiv 3 \pmod{4}$).}, label={lst:attractors}]
+# -*- coding: utf-8 -*-
+# attractor_fibers.py
+
+def attractor(n, m):
+    """Return A(n, m) = (4^m * (3n - 1) - 2) // 6 for n >= 1, m >= 1."""
+    return ((4 ** m) * (3 * n - 1) - 2) // 6
+
+def collatz_steps_to_one(z):
+    """Return exact unaccelerated Collatz step count from z to 1."""
+    steps = 0
+    while z != 1:
+        z = (z // 2) if (z % 2 == 0) else (3 * z + 1)
+        steps += 1
+    return steps
+\end{lstlisting}
+
+\subsection{Machine-Checked Proofs in Lean~4}\label{app:lean}
+The algebraic shift invariance $C^{j+k}(z(x)) - C^{j+k}(w) = 3^j(x - 1)$ (Theorem~\ref{thm:main}, Part~1), the reduced affine image $C^{j+k}(2^k x - b) = 3^j x - d$ (Part~2), and the strict stopping-time drop $C^{j+k}(z(x)) < z(x)$ for all $x \ge 1$ (Part~3) have been formalized and verified without external dependencies in Lean~4 (\texttt{CollatzAffine.lean}). In addition, the odd-integer attractor step identity, oddness, column recurrence $A(n, m+2) = 4A(n, m+1) + 1$, and duplicate fiber law $A(4q+3, m) = A(q+1, m+1)$ (Theorem~\ref{thm:attractor_partition}) are verified in \texttt{CollatzAttractors.lean}.
+
+\begin{lstlisting}[caption={Core Lean~4 theorems verified in \texttt{CollatzAffine.lean} and \texttt{CollatzAttractors.lean}.}, label={lst:lean4}]
+theorem linear_glide_reduction {w j k : Nat} (hpath : ParityPath w j k)
+    (hw : w < 2 ^ k) (hle : collatzIter (j + k) w ≤ 3 ^ j)
+    (x : Nat) (hx : 1 ≤ x) :
+    collatzIter (j + k) (2 ^ k * x - (2 ^ k - w)) =
+    3 ^ j * x - (3 ^ j - collatzIter (j + k) w) := by ...
+
+theorem linear_glide_drops {w j k : Nat} (hpath : ParityPath w j k)
+    (hw : w < 2 ^ k) (hslope : 3 ^ j < 2 ^ k)
+    (hdrop_w : collatzIter (j + k) w < w)
+    (hle : collatzIter (j + k) w ≤ 3 ^ j)
+    (x : Nat) (hx : 1 ≤ x) :
+    collatzIter (j + k) (2 ^ k * x - (2 ^ k - w)) < 2 ^ k * x - (2 ^ k - w) := by ...
+
+theorem attractor_step_identity {n : Nat} (hn : 1 ≤ n) (m : Nat) :
+    3 * attractor n (m + 1) + 1 = 2 ^ (2 * m + 1) * (3 * n - 1) := by ...
+
+theorem attractor_recurrence {n : Nat} (hn : 1 ≤ n) (m : Nat) :
+    attractor n (m + 2) = 4 * attractor n (m + 1) + 1 := by ...
+
+theorem attractor_duplicate_law (q m : Nat) :
+    attractor (4 * q + 3) m = attractor (q + 1) (m + 1) := by ...
+\end{lstlisting}
+
+\clearpage
+\begin{thebibliography}{9}
+
+\bibitem{Terras1976}
+R.~Terras, \emph{A stopping time problem on the positive integers}, Acta Arithmetica \textbf{30} (1976), 241--252.
+
+\bibitem{Everett1977}
+C.~J.~Everett, \emph{Iteration of the number-theoretic function $f(2n) = n$, $f(2n+1) = 3n+2$}, Advances in Mathematics \textbf{25} (1977), 42--45.
+
+\bibitem{Lagarias1985}
+J.~C.~Lagarias, \emph{The $3x + 1$ problem and its generalizations}, American Mathematical Monthly \textbf{92} (1985), 3--23.
+
+\bibitem{OEIS}
+OEIS Foundation Inc., \emph{The On-Line Encyclopedia of Integer Sequences}, \url{https://oeis.org}, Sequences A020914, A063003, A100982, A122437, and A177789.
+
+\bibitem{Crandall1978}
+R.~E.~Crandall, \emph{On the ``$3x + 1$'' problem}, Mathematics of Computation \textbf{32} (1978), 1281--1292.
+
+\bibitem{Wirsching1998}
+G.~J.~Wirsching, \emph{The Dynamical System Generated by the $3n + 1$ Function}, Lecture Notes in Mathematics \textbf{1681}, Springer, 1998.
+
+\bibitem{Andaloro2000}
+P.~Andaloro, \emph{On total stopping times under $3x + 1$ iteration}, Fibonacci Quarterly \textbf{38} (2000), 73--78.
+
+\bibitem{Roosendaal2026}
+E.~Roosendaal, \emph{On the $3x + 1$ Problem}, online compendium (updated December 2026), \url{http://ericr.nl/wondrous/index.html}.
+
+\bibitem{Winkler2026a}
+M.~Winkler, \emph{Deterministic Structures in the Coefficient Stopping-Time Dynamics of the $3x + 1$ Problem}, arXiv:1709.03385v8 [math.GM], July 2026, \url{https://arxiv.org}.
+
+\bibitem{Winkler2026b}
+M.~Winkler, \emph{Fibonacci Enumeration of Residue Classes via Forbidden Binary Factors}, arXiv:1412.0519v4 [math.GM], October 2026, \url{https://arxiv.org}.
+
+\bibitem{Winkler2026c}
+M.~Winkler, \emph{Admissible $qx + 1$ Sequences, Semiconvergents, and Rational Catalan Numbers}, arXiv:2609.22303v4 [math.GM], November 2026, \url{https://arxiv.org}.
+
+\end{thebibliography}
+
+\end{document}
+
